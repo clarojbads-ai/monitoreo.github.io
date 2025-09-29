@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Monitoreo con Login - Grupo JBA</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+
+  <style>
+    html, body { height: 100%; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    #map { height: 100%; }
+
+    /* Modal de Login */
+    #loginModal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.8);
+      z-index: 2000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .login-container {
+      background: white;
+      padding: 30px;
+      border-radius: 10px;
+      width: 90%;
+      max-width: 400px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+    .login-input {
+      width: 100%;
+      padding: 12px;
+      margin: 10px 0;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      font-size: 16px;
+    }
+    .login-btn {
+      width: 100%;
+      padding: 12px;
+      background: #3498db;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      margin: 10px 0;
+      font-size: 16px;
+    }
+    .login-btn:hover {
+      background: #2980b9;
+    }
+
+    /* Botón hamburguesa */
+    #toggleSidebar {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      z-index: 1001;
+      background: #2c3e50;
+      color: white;
+      border: none;
+      font-size: 20px;
+      padding: 10px 14px;
+      cursor: pointer;
+      border-radius: 6px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+      transition: all 0.3s ease;
+      display: none; /* Oculto hasta login */
+    }
+    #toggleSidebar:hover {
+      background: #34495e;
+      transform: scale(1.05);
+    }
+
+    /* Sidebar */
+    #sidebar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 350px; /* ✅ Aumentado para más espacio */
+      height: 100%;
+      background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+      z-index: 1000;
+      overflow-y: auto;
+      transform: translateX(-100%);
+      transition: transform 0.3s ease;
+      box-shadow: 3px 0 15px rgba(0,0,0,0.4);
+      color: white;
+      display: none; /* Oculto hasta login */
+    }
+    #sidebar.active {
+      transform: translateX(0);
+    }
+
+    .sidebar-header {
+      padding: 20px;
+      background: rgba(0,0,0,0.2);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .sidebar-header h2 {
+      margin: 0;
+      font-size: 18px;
+      color: #ecf0f1;
+    }
+
+    /* ✅ NUEVOS ESTILOS PARA BÚSQUEDA Y GRUPOS */
+    .search-container {
+      padding: 15px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    
+    .search-input {
+      width: 100%;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 20px;
+      background: rgba(255,255,255,0.1);
+      color: white;
+      font-size: 14px;
+      outline: none;
+    }
+    
+    .search-input::placeholder {
+      color: #bdc3c7;
+    }
+    
+    .search-input:focus {
+      background: rgba(255,255,255,0.15);
+    }
+
+    .project-group {
+      margin-bottom: 15px;
+    }
+    
+    .project-header {
+      padding: 12px 15px;
+      background: rgba(0,0,0,0.2);
+      cursor: pointer;
+      display: flex;
+      justify-content: between;
+      align-items: center;
+      border-left: 3px solid #3498db;
+      margin: 10px 0 5px 0;
+    }
+    
+    .project-header:hover {
+      background: rgba(0,0,0,0.3);
+    }
+    
+    .project-title {
+      font-weight: bold;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .project-count {
+      background: #3498db;
+      color: white;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 11px;
+      margin-left: auto;
+    }
+    
+    .region-group {
+      margin-left: 15px;
+      margin-bottom: 8px;
+      display: none; /* Oculto por defecto */
+    }
+    
+    .region-header {
+      padding: 8px 12px;
+      background: rgba(255,255,255,0.05);
+      cursor: pointer;
+      display: flex;
+      justify-content: between;
+      align-items: center;
+      border-left: 2px solid #2ecc71;
+      font-size: 12px;
+    }
+    
+    .region-title {
+      font-weight: 600;
+    }
+    
+    .region-count {
+      background: #2ecc71;
+      color: white;
+      padding: 1px 6px;
+      border-radius: 8px;
+      font-size: 10px;
+      margin-left: auto;
+    }
+
+    .user-list {
+      padding: 0 10px;
+    }
+
+    .user-item {
+      cursor: pointer;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      border-left: 4px solid transparent;
+      transition: all 0.3s ease;
+      background: rgba(255,255,255,0.05);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .user-item:hover {
+      background: rgba(255,255,255,0.1);
+      transform: translateX(5px);
+    }
+    .user-item.connected {
+      border-left-color: #2ecc71;
+    }
+    .user-item.disconnected {
+      border-left-color: #95a5a6;
+      opacity: 0.7;
+    }
+    .user-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #3498db;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 16px;
+    }
+    .user-info {
+      flex: 1;
+    }
+    .user-name {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+    .user-details {
+      font-size: 11px;
+      color: #bdc3c7;
+    }
+    .user-status {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-left: auto;
+    }
+    .status-connected { background: #2ecc71; }
+    .status-disconnected { background: #95a5a6; }
+
+    /* Loading */
+    #loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(255,255,255,0.95);
+      padding: 25px;
+      border-radius: 10px;
+      box-shadow: 0 5px 25px rgba(0,0,0,0.3);
+      z-index: 1002;
+      text-align: center;
+      min-width: 200px;
+      display: none; /* Oculto inicialmente */
+    }
+    .spinner {
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid #3498db;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 15px;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    /* Leyenda */
+    .legend {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      background: rgba(255,255,255,0.95);
+      padding: 15px;
+      border-radius: 8px;
+      font-size: 12px;
+      box-shadow: 0 3px 15px rgba(0,0,0,0.2);
+      z-index: 1000;
+      min-width: 150px;
+      backdrop-filter: blur(10px);
+      display: none; /* Oculto hasta login */
+    }
+
+    /* Notificación */
+    .notification {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #2ecc71;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 6px;
+      box-shadow: 0 3px 15px rgba(0,0,0,0.3);
+      z-index: 1003;
+      display: none;
+    }
+
+    .error-message {
+      color: #e74c3c;
+      font-size: 12px;
+      margin-top: 5px;
+      display: none;
+    }
+
+    /* ✅ NUEVOS ESTILOS PARA PERMISOS */
+    .permisos-info {
+      background: #f8f9fa;
+      padding: 8px;
+      border-radius: 4px;
+      margin: 5px 0;
+      border-left: 3px solid #3498db;
+    }
+
+    .permiso-concedido {
+      color: #28a745;
+      font-weight: bold;
+    }
+
+    .permiso-denegado {
+      color: #dc3545;
+      font-weight: bold;
+    }
+
+    .permiso-parcial {
+      color: #ffc107;
+      font-weight: bold;
+    }
+
+    .permiso-desconocido {
+      color: #6c757d;
+      font-weight: bold;
+    }
+
+    .estado-completo {
+      color: #28a745;
+      font-weight: bold;
+    }
+
+    .estado-parcial {
+      color: #ffc107;
+      font-weight: bold;
+    }
+
+    .estado-limitado {
+      color: #dc3545;
+      font-weight: bold;
+    }
+
+    /* ✅ ESTILOS PARA USUARIOS FILTRADOS */
+    .user-item.hidden {
+      display: none;
+    }
+    
+    .project-group.hidden {
+      display: none;
+    }
+    
+    .region-group.hidden {
+      display: none;
+    }
+
+    .no-results {
+      padding: 20px;
+      text-align: center;
+      color: #bdc3c7;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <!-- Modal de Login -->
+  <div id="loginModal">
+    <div class="login-container">
+      <h2 style="color:#2c3e50; margin-bottom:20px; text-align:center;">🔐 Acceso al Sistema</h2>
+      <input type="text" id="loginEmail" placeholder="Usuario (sin @grupojba.com)" class="login-input">
+      <input type="password" id="loginPassword" placeholder="Contraseña" class="login-input">
+      <button onclick="attemptLogin()" class="login-btn">Ingresar al Monitoreo</button>
+      <div id="loginError" class="error-message">Credenciales incorrectas</div>
+      <div style="font-size:12px; color:#7f8c8d; text-align:center; margin-top:15px;">
+        Ejemplo: Si tu usuario es "esalgado", ingresa solo "esalgado"
+      </div>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>Conectando con Firebase...</div>
+    <div style="font-size: 11px; color: #7f8c8d; margin-top: 5px;" id="loadingStatus">Inicializando</div>
+  </div>
+
+  <div class="notification" id="notification"></div>
+
+  <button id="toggleSidebar">☰ Monitoreo</button>
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <h2>🚚 Monitoreo Grupo JBA</h2>
+      <p id="userWelcome">Seguimiento en tiempo real</p>
+      <button onclick="logout()" style="background: #e74c3c; color: white; border: none; padding: 5px 10px; border-radius: 3px; margin-top: 10px; cursor: pointer; font-size: 12px;">
+        Cerrar Sesión
+      </button>
+    </div>
+    
+    <!-- ✅ NUEVO: BARRA DE BÚSQUEDA -->
+    <div class="search-container">
+      <input type="text" id="searchInput" class="search-input" placeholder="🔍 Buscar usuario...">
+    </div>
+    
+    <!-- ✅ NUEVO: CONTENEDOR PARA GRUPOS -->
+    <div id="projectsContainer"></div>
+
+    <div style="padding: 15px; font-size: 11px; color: #bdc3c7; text-align: center;">
+      Actualizado: <span id="lastUpdate">--:--:--</span>
+    </div>
+  </div>
+  
+  <div id="map"></div>
+
+  <div class="legend">
+    <div class="legend-title">Estado de Usuarios</div>
+    <div class="legend-item">
+      <div class="legend-color connected-color"></div>
+      <span id="connected-count">Conectado (0)</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color disconnected-color"></div>
+      <span id="disconnected-count">Desconectado (0)</span>
+    </div>
+  </div>
+
+  <script>
+    // Configuración Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyC6GetJGKcON2b7TowcBzeAAJ1wb5pkCSs",
+      authDomain: "applocalizador-ecece.firebaseapp.com",
+      projectId: "applocalizador-ecece",
+      storageBucket: "applocalizador-ecece.firebasestorage.app",
+      messagingSenderId: "736805856581",
+      appId: "1:736805856581:web:8f3011ac154a7aad224a2c"
+    };
+
+    // Inicializar Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const auth = firebase.auth();
+
+    // Variables globales
+    const map = L.map('map');
+    const markers = {};
+    const users = {};
+    let isMapInitialized = false;
+    let connectedCount = 0;
+    let disconnectedCount = 0;
+    let lastUpdateTime = new Date();
+    let currentUser = null;
+
+    // Elementos DOM
+    const loginModal = document.getElementById('loginModal');
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('toggleSidebar');
+    const loadingDiv = document.getElementById('loading');
+    const loadingStatus = document.getElementById('loadingStatus');
+    const notification = document.getElementById('notification');
+    const lastUpdateSpan = document.getElementById('lastUpdate');
+    const legend = document.querySelector('.legend');
+    const userWelcome = document.getElementById('userWelcome');
+    const searchInput = document.getElementById('searchInput'); // ✅ NUEVO
+    const projectsContainer = document.getElementById('projectsContainer'); // ✅ NUEVO
+
+    // ✅ NUEVA FUNCIÓN: FORMATEAR TEXTO DE PERMISOS
+    function formatearPermiso(permiso) {
+      const traducciones = {
+        'SIEMPRE': 'SIEMPRE ✅',
+        'MIENTRAS_USA_APP': 'MIENTRAS USA APP ⚠️',
+        'DENEGADO': 'DENEGADO ❌',
+        'BLOQUEADO': 'BLOQUEADO 🔒',
+        'CONCEDIDO': 'CONCEDIDO ✅',
+        'NO_CONCEDIDO': 'NO CONCEDIDO ❌',
+        'COMPLETO': 'COMPLETO 🟢',
+        'PARCIAL': 'PARCIAL 🟡',
+        'LIMITADO': 'LIMITADO 🔴',
+        'DESCONOCIDO': 'DESCONOCIDO ❓'
+      };
+      return traducciones[permiso] || permiso;
+    }
+
+    // ✅ NUEVA FUNCIÓN: OBTENER CLASE CSS PARA PERMISO
+    function obtenerClasePermiso(permiso) {
+      const clases = {
+        'SIEMPRE': 'permiso-concedido',
+        'CONCEDIDO': 'permiso-concedido',
+        'COMPLETO': 'estado-completo',
+        'MIENTRAS_USA_APP': 'permiso-parcial',
+        'PARCIAL': 'estado-parcial',
+        'DENEGADO': 'permiso-denegado',
+        'BLOQUEADO': 'permiso-denegado',
+        'NO_CONCEDIDO': 'permiso-denegado',
+        'LIMITADO': 'estado-limitado'
+      };
+      return clases[permiso] || 'permiso-desconocido';
+    }
+
+    // ✅ NUEVA FUNCIÓN: ORGANIZAR USUARIOS POR PROYECTO Y REGIÓN
+    function organizarUsuariosPorProyecto() {
+      const proyectos = {};
+      
+      Object.entries(users).forEach(([userId, user]) => {
+        const proyecto = user.ubicacionData?.proyecto || user.usuarioData?.proyecto || 'general';
+        const region = user.ubicacionData?.subrol || user.ubicacionData?.region || user.usuarioData?.subrol || 'sin_regional';
+        const displayName = user.displayName || userId;
+        
+        if (!proyectos[proyecto]) {
+          proyectos[proyecto] = {
+            nombre: proyecto,
+            regiones: {},
+            total: 0,
+            conectados: 0
+          };
+        }
+        
+        if (!proyectos[proyecto].regiones[region]) {
+          proyectos[proyecto].regiones[region] = {
+            nombre: region,
+            usuarios: [],
+            total: 0,
+            conectados: 0
+          };
+        }
+        
+        proyectos[proyecto].regiones[region].usuarios.push({
+          id: userId,
+          nombre: displayName,
+          activo: user.active,
+          userData: user.usuarioData,
+          ubicacionData: user.ubicacionData,
+          lastUpdate: user.lastUpdate
+        });
+        
+        proyectos[proyecto].regiones[region].total++;
+        proyectos[proyecto].total++;
+        
+        if (user.active) {
+          proyectos[proyecto].regiones[region].conectados++;
+          proyectos[proyecto].conectados++;
+        }
+      });
+      
+      return proyectos;
+    }
+
+    // ✅ NUEVA FUNCIÓN: RENDERIZAR GRUPOS DE PROYECTOS
+    function renderizarGruposProyectos() {
+      const proyectos = organizarUsuariosPorProyecto();
+      const searchTerm = searchInput.value.toLowerCase();
+      
+      projectsContainer.innerHTML = '';
+      
+      if (Object.keys(proyectos).length === 0) {
+        projectsContainer.innerHTML = '<div class="no-results">No hay usuarios activos</div>';
+        return;
+      }
+      
+      let hasVisibleProjects = false;
+      
+      Object.values(proyectos).sort((a, b) => b.conectados - a.conectados).forEach(proyecto => {
+        const proyectoElement = document.createElement('div');
+        proyectoElement.className = 'project-group';
+        proyectoElement.id = `project-${proyecto.nombre}`;
+        
+        let proyectoVisible = false;
+        let regionesHTML = '';
+        
+        Object.values(proyecto.regiones).sort((a, b) => b.conectados - a.conectados).forEach(region => {
+          let regionVisible = false;
+          let usuariosHTML = '';
+          
+          region.usuarios.forEach(usuario => {
+            const matchesSearch = usuario.nombre.toLowerCase().includes(searchTerm) || 
+                                 usuario.id.toLowerCase().includes(searchTerm);
+            
+            if (!searchTerm || matchesSearch) {
+              regionVisible = true;
+              proyectoVisible = true;
+              hasVisibleProjects = true;
+              
+              usuariosHTML += crearHTMLUsuario(usuario, matchesSearch);
+            }
+          });
+          
+          if (regionVisible || !searchTerm) {
+            regionesHTML += `
+              <div class="region-group" id="region-${proyecto.nombre}-${region.nombre}">
+                <div class="region-header" onclick="toggleRegion('${proyecto.nombre}', '${region.nombre}')">
+                  <span class="region-title">${region.nombre.toUpperCase()}</span>
+                  <span class="region-count">${region.conectados}/${region.total}</span>
+                </div>
+                <div class="user-list" id="users-${proyecto.nombre}-${region.nombre}">
+                  ${usuariosHTML || '<div class="no-results">No hay usuarios</div>'}
+                </div>
+              </div>
+            `;
+          }
+        });
+        
+        if (proyectoVisible || !searchTerm) {
+          proyectoElement.innerHTML = `
+            <div class="project-header" onclick="toggleProject('${proyecto.nombre}')">
+              <span class="project-title">${proyecto.nombre.toUpperCase()}</span>
+              <span class="project-count">${proyecto.conectados}/${proyecto.total}</span>
+            </div>
+            ${regionesHTML}
+          `;
+          
+          projectsContainer.appendChild(proyectoElement);
+        }
+      });
+      
+      if (!hasVisibleProjects && searchTerm) {
+        projectsContainer.innerHTML = '<div class="no-results">No se encontraron usuarios</div>';
+      }
+    }
+
+    // ✅ NUEVA FUNCIÓN: CREAR HTML DE USUARIO
+    function crearHTMLUsuario(usuario, highlight = false) {
+      const iniciales = obtenerIniciales(usuario.nombre);
+      const userData = usuario.userData || {};
+      const permisos = usuario.ubicacionData?.permisos || {};
+      const isActive = usuario.activo;
+      
+      return `
+        <div class="user-item ${isActive ? 'connected' : 'disconnected'} ${highlight ? 'highlight' : ''}" 
+             onclick="centrarEnUsuario('${usuario.id}')">
+          <div class="user-avatar">${iniciales}</div>
+          <div class="user-info">
+            <div class="user-name">${usuario.nombre}</div>
+            <div class="user-details">
+              ${userData?.rol ? `${userData.rol} • ` : ''}
+              ${userData?.appVersion ? `APK: v${userData.appVersion} • ` : ''}
+              ${usuario.lastUpdate ? `Actualizado: ${usuario.lastUpdate.toLocaleTimeString()}` : 'Sin datos'}
+              <br><small style="color: ${permisos.estado === 'COMPLETO' ? '#2ecc71' : permisos.estado === 'PARCIAL' ? '#ffc107' : '#e74c3c'}">
+                🔐 Permisos: ${formatearPermiso(permisos.estado || 'DESCONOCIDO')}
+              </small>
+            </div>
+          </div>
+          <div class="user-status ${isActive ? 'status-connected' : 'status-disconnected'}"></div>
+        </div>
+      `;
+    }
+
+    // ✅ NUEVAS FUNCIONES: TOGGLE PROYECTOS Y REGIONES
+    function toggleProject(projectName) {
+      const regionGroups = document.querySelectorAll(`#project-${projectName} .region-group`);
+      regionGroups.forEach(group => {
+        group.style.display = group.style.display === 'none' ? 'block' : 'none';
+      });
+    }
+
+    function toggleRegion(projectName, regionName) {
+      const userList = document.getElementById(`users-${projectName}-${regionName}`);
+      userList.style.display = userList.style.display === 'none' ? 'block' : 'none';
+    }
+
+    // ✅ NUEVA FUNCIÓN: CENTRAR EN USUARIO
+    function centrarEnUsuario(userId) {
+      if (markers[userId]) {
+        map.setView(markers[userId].getLatLng(), 15);
+        markers[userId].openPopup();
+        sidebar.classList.remove('active');
+      }
+    }
+
+    // ✅ NUEVA FUNCIÓN: FILTRAR USUARIOS
+    function filtrarUsuarios() {
+      renderizarGruposProyectos();
+    }
+
+    // Función de Login
+    async function attemptLogin() {
+      const username = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const errorDiv = document.getElementById('loginError');
+
+      // Validar campos
+      if (!username || !password) {
+        errorDiv.textContent = 'Por favor complete todos los campos';
+        errorDiv.style.display = 'block';
+        return;
+      }
+
+      const email = username + '@grupojba.com';
+
+      try {
+        loadingDiv.style.display = 'block';
+        loadingStatus.textContent = 'Verificando credenciales...';
+
+        const userCredential = await auth.signInWithEmailAndPassword(email, password);
+        currentUser = userCredential.user;
+        
+        // Ocultar login, mostrar interfaz principal
+        loginModal.style.display = 'none';
+        toggleBtn.style.display = 'block';
+        sidebar.style.display = 'block';
+        legend.style.display = 'block';
+        
+        showNotification('Bienvenido al sistema de monitoreo');
+        userWelcome.textContent = `Bienvenido: ${username}`;
+        
+        initApp();
+        
+      } catch (error) {
+        errorDiv.textContent = 'Usuario o contraseña incorrectos';
+        errorDiv.style.display = 'block';
+        loadingDiv.style.display = 'none';
+      }
+    }
+
+    // Función de Logout
+    function logout() {
+      auth.signOut().then(() => {
+        showNotification('Sesión cerrada correctamente');
+        // Recargar página para resetear todo
+        setTimeout(() => location.reload(), 1000);
+      });
+    }
+
+    // Verificar autenticación al cargar
+    auth.onAuthStateChanged((user) => {
+      if (user) {
+        currentUser = user;
+        const username = user.email.split('@')[0];
+        userWelcome.textContent = `Bienvenido: ${username}`;
+        loginModal.style.display = 'none';
+        toggleBtn.style.display = 'block';
+        sidebar.style.display = 'block';
+        legend.style.display = 'block';
+        initApp();
+      } else {
+        loginModal.style.display = 'flex';
+      }
+    });
+
+    // Toggle sidebar
+    toggleBtn.addEventListener('click', () => {
+      sidebar.classList.toggle('active');
+    });
+
+    // ✅ NUEVO: EVENT LISTENER PARA BÚSQUEDA
+    searchInput.addEventListener('input', filtrarUsuarios);
+
+    // Mostrar notificación
+    function showNotification(message, type = 'success') {
+      notification.textContent = message;
+      notification.style.background = type === 'success' ? '#2ecc71' : '#e74c3c';
+      notification.style.display = 'block';
+      setTimeout(() => {
+        notification.style.display = 'none';
+      }, 3000);
+    }
+
+    // Actualizar tiempo de última actualización
+    function updateLastUpdateTime() {
+      lastUpdateTime = new Date();
+      lastUpdateSpan.textContent = lastUpdateTime.toLocaleTimeString();
+    }
+
+    // Inicializar mapa
+    function initMap(lat, lng) {
+      if (!isMapInitialized) {
+        map.setView([lat, lng], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+        
+        isMapInitialized = true;
+        loadingDiv.style.display = 'none';
+        showNotification('Sistema de monitoreo activo', 'success');
+      }
+    }
+
+    // Determinar estado del usuario
+    function determineUserStatus(ubicacionData) {
+      if (ubicacionData && ubicacionData.activo !== undefined) {
+        return ubicacionData.activo;
+      }
+      
+      if (ubicacionData && ubicacionData.timestamp) {
+        const timestamp = ubicacionData.timestamp.toDate();
+        const now = new Date();
+        const diffMinutes = (now - timestamp) / 60000;
+        return diffMinutes < 5;
+      }
+      
+      return false;
+    }
+
+    // Obtener datos del usuario desde Firestore
+    async function obtenerDatosUsuario(userId) {
+      try {
+        const doc = await db.collection('usuarios').doc(userId).get();
+        if (doc.exists) {
+          return doc.data();
+        }
+        return null;
+      } catch (error) {
+        console.error('Error obteniendo datos usuario:', error);
+        return null;
+      }
+    }
+
+    // Obtener iniciales del nombre
+    function obtenerIniciales(nombre) {
+      if (!nombre) return '?';
+      return nombre.split(' ').map(word => word[0]).join('').toUpperCase().substring(0, 2);
+    }
+
+    // Actualizar contadores
+    function updateCounters() {
+      connectedCount = 0;
+      disconnectedCount = 0;
+
+      Object.values(users).forEach(user => {
+        if (user.active) {
+          connectedCount++;
+        } else {
+          disconnectedCount++;
+        }
+      });
+
+      document.getElementById('connected-count').textContent = `Conectado (${connectedCount})`;
+      document.getElementById('disconnected-count').textContent = `Desconectado (${disconnectedCount})`;
+    }
+
+    // Actualizar estado y marcador del usuario
+    async function updateUserStatusAndMarker(userId) {
+      const user = users[userId];
+      if (!user || !user.ubicacionData) return;
+
+      let ubicacion = user.ubicacionData.ubicacion;
+      if (!ubicacion) {
+        ubicacion = user.ubicacionData.location || 
+                   user.ubicacionData.position || 
+                   { 
+                     latitude: user.ubicacionData.latitude, 
+                     longitude: user.ubicacionData.longitude 
+                   };
+      }
+
+      if (!ubicacion || !ubicacion.latitude || !ubicacion.longitude) return;
+
+      const lat = ubicacion.latitude;
+      const lng = ubicacion.longitude;
+
+      let userData = user.usuarioData;
+      if (!userData || Object.keys(userData).length === 0) {
+        userData = await obtenerDatosUsuario(userId);
+        if (userData) {
+          users[userId].usuarioData = userData;
+        }
+      }
+
+      const isActive = determineUserStatus(user.ubicacionData);
+      
+      const displayName = userData?.nombre || 
+                         user.ubicacionData.nombre || 
+                         userData?.email?.split('@')[0] || 
+                         userId;
+
+      if (!isMapInitialized) {
+        initMap(lat, lng);
+        loadingStatus.textContent = 'Mapa inicializado - Esperando datos...';
+      }
+
+      const timestamp = user.ubicacionData.timestamp ? 
+                        user.ubicacionData.timestamp.toDate() : 
+                        new Date();
+
+      // ✅ POPUP MEJORADO CON INFORMACIÓN DE PROYECTO Y SUBROL
+      const permisos = user.ubicacionData.permisos || {};
+      const estadoPermisos = permisos.estado || 'DESCONOCIDO';
+      const tipoUbicacion = permisos.ubicacion || 'NO_ESPECIFICADO';
+      const permisoFondo = permisos.fondo || 'NO_ESPECIFICADO';
+      const proyecto = user.ubicacionData.proyecto || userData?.proyecto || 'General';
+      const subrol = user.ubicacionData.subrol || user.ubicacionData.region || userData?.subrol || 'Sin Regional';
+
+      const popupText = `
+        <div style="min-width: 280px;">
+          <b>${displayName}</b><br>
+          ${proyecto ? `<small>Proyecto: ${proyecto}</small><br>` : ''}
+          ${subrol ? `<small>Región: ${subrol}</small><br>` : ''}
+          ${userData?.rol ? `<small>Rol: ${userData.rol}</small><br>` : ''}
+          ${userData?.email ? `<small>Email: ${userData.email}</small><br>` : ''}
+          ${userData?.appVersion ? `<small>📱 APK: v${userData.appVersion}</small><br>` : ''}
+          
+          <!-- ✅ NUEVA SECCIÓN DE PERMISOS -->
+          <hr style="margin: 8px 0;">
+          <div class="permisos-info">
+            <b>🔐 Permisos Concedidos:</b><br>
+            • Ubicación: <span class="${obtenerClasePermiso(tipoUbicacion)}">${formatearPermiso(tipoUbicacion)}</span><br>
+            • Fondo: <span class="${obtenerClasePermiso(permisoFondo)}">${formatearPermiso(permisoFondo)}</span><br>
+            • Estado: <span class="${obtenerClasePermiso(estadoPermisos)}">${formatearPermiso(estadoPermisos)}</span>
+          </div>
+          
+          <hr style="margin: 8px 0;">
+          📍 <b>Ubicación:</b><br>
+          Lat: ${lat.toFixed(6)}<br>
+          Lng: ${lng.toFixed(6)}<br>
+          🕒 <b>Actualización:</b><br>
+          ${timestamp.toLocaleString()}<br>
+          📱 <b>Estado:</b> ${isActive ? "🟢 CONECTADO" : "🔴 DESCONECTADO"}
+        </div>
+      `;
+
+      if (markers[userId]) {
+        markers[userId]
+          .setLatLng([lat, lng])
+          .getPopup()
+          .setContent(popupText);
+      } else {
+        markers[userId] = L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: 'custom-marker',
+            html: `<div style="background: ${isActive ? '#2ecc71' : '#95a5a6'}; 
+                              width: 20px; height: 20px; border-radius: 50%; 
+                              border: 3px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);"></div>`,
+            iconSize: [20, 20],
+            iconAnchor: [10, 10]
+          })
+        }).addTo(map).bindPopup(popupText);
+        
+        if (isActive) {
+          showNotification(`Nuevo usuario conectado: ${displayName}`);
+        }
+      }
+
+      markers[userId].setOpacity(isActive ? 1 : 0.6);
+
+      users[userId].active = isActive;
+      users[userId].displayName = displayName;
+      users[userId].lastUpdate = timestamp;
+
+      updateCounters();
+      renderizarGruposProyectos(); // ✅ ACTUALIZADO: Usar nueva función
+      updateLastUpdateTime();
+    }
+
+    // Escuchar cambios en tiempo real
+    function setupRealTimeListeners() {
+      loadingStatus.textContent = 'Conectando a ubicaciones...';
+
+      db.collection('ubicaciones').onSnapshot(snapshot => {
+        loadingStatus.textContent = `Sincronizando... ${snapshot.docs.length} usuarios`;
+        
+        snapshot.docChanges().forEach(change => {
+          const data = change.doc.data();
+          const id = change.doc.id;
+          
+          if (!users[id]) {
+            users[id] = { ubicacionData: {}, usuarioData: {} };
+          }
+          users[id].ubicacionData = data;
+          
+          updateUserStatusAndMarker(id);
+        });
+      }, error => {
+        console.error('Error en listener de ubicaciones:', error);
+        loadingStatus.textContent = 'Error de conexión';
+        showNotification('Error de conexión con Firebase', 'error');
+      });
+
+      db.collection('usuarios').onSnapshot(snapshot => {
+        snapshot.docChanges().forEach(change => {
+          const data = change.doc.data();
+          const id = change.doc.id;
+          
+          if (!users[id]) {
+            users[id] = { ubicacionData: {}, usuarioData: {} };
+          }
+          users[id].usuarioData = data;
+          
+          if (users[id].ubicacionData && Object.keys(users[id].ubicacionData).length > 0) {
+            updateUserStatusAndMarker(id);
+          }
+        });
+      });
+    }
+
+    // Inicializar la aplicación después del login
+    function initApp() {
+      loadingDiv.style.display = 'block';
+      loadingStatus.textContent = 'Inicializando Firebase...';
+      
+      setTimeout(() => {
+        setupRealTimeListeners();
+        
+        setTimeout(() => {
+          if (!isMapInitialized) {
+            initMap(-12.0464, -77.0428);
+            showNotification('Sistema listo - Esperando usuarios');
+          }
+        }, 5000);
+      }, 1000);
+    }
+
+  </script>
+</body>
+</html>
